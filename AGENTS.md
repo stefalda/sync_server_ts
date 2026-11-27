@@ -21,3 +21,7 @@ All findings from `doc/code_review_findings.md` (11 HIGH, 10 MEDIUM, 24 LOW) hav
 | 0009 | Maintainability | Logger dedup, CockroachDB schema fix, emoji removal, duplicate code extraction |
 
 Plus Spec 0010 (test infrastructure): Vitest, config.test.json, globalSetup, fixture helpers, singleton reset().
+
+## Documentation
+
+- **Changelogs are always written in English** (`CHANGELOG.md`, `changelog.md`, release notes). Code comments and docs may be Italian; changelog entries must not.
