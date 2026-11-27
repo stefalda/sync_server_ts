@@ -258,6 +258,20 @@ services:
 | `RATE_LIMIT_DISABLE` | unset | Set to `1` to bypass rate limiting (for stress testing) |
 | `BODY_LIMIT` | `50mb` | Max JSON body size (`express.json`). Raise it if clients push very large libraries (sync_client chunks 100 rows per request). |
 
+### Pull paginato
+
+`POST /pull/:realm/:clientid` accetta tre campi opzionali nel body:
+
+| campo | effetto |
+|---|---|
+| `limit` | numero massimo di modifiche per pagina (senza `limit`: tutte, come prima) |
+| `maxBytes` | tetto complessivo dei `rowData` della pagina (una riga più grande viaggia da sola) |
+| `cursor` | `nextCursor` della pagina precedente (0/assente = prima pagina) |
+
+La risposta aggiunge `hasMore` e `nextCursor`. Le pagine successive (`cursor > 0`) non
+riacquisiscono il lock di sync: proseguono la sync già aperta da quello stesso client.
+
+
 ## Testing
 
 Tests use **Vitest** with a real PostgreSQL test database. The test infrastructure includes integration tests (against a real database) and unit tests (for pure logic like password hashing).

@@ -42,21 +42,33 @@ export class SyncRepository {
         // - syncing IS NULL (no sync in progress), OR
         // - syncing < staleThreshold (previous sync crashed and is older than 2 minutes)
         // If rowCount === 0, the lock is held by another active sync.
-        const staleThreshold = new Date().getTime() - 120000;
-        const lockResult = await db.query(
-            `UPDATE ${Tables.UserClient} SET syncing = $1 WHERE clientid = $2 AND (syncing IS NULL OR syncing < $3)`,
-            [new Date().getTime(), syncDataRequest.clientId, staleThreshold],
-            { realm }
-        );
-        if (!lockResult || lockResult.rowCount === 0) {
-            throw Error("The user is already syncing from this client");
+        //
+        // Il lock è per client: con il pull paginato le pagine successive
+        // (cursor > 0) proseguono la sync già iniziata da questo stesso client,
+        // quindi non devono riacquisirlo (altrimenti si auto-bloccherebbero).
+        const cursor = syncDataRequest.cursor ?? 0;
+        if (cursor === 0) {
+            const staleThreshold = new Date().getTime() - 120000;
+            const lockResult = await db.query(
+                `UPDATE ${Tables.UserClient} SET syncing = $1 WHERE clientid = $2 AND (syncing IS NULL OR syncing < $3)`,
+                [new Date().getTime(), syncDataRequest.clientId, staleThreshold],
+                { realm }
+            );
+            if (!lockResult || lockResult.rowCount === 0) {
+                throw Error("The user is already syncing from this client");
+            }
         }
 
         const clientid: string = userClient.clientid!;
         const userid: string = userClient.userid!;
         const syncDataPullResponse = new SyncDataPullResponse(clientid);
         try {
-            const serverChanges = await this.getServerChanges(realm, userid, syncDataRequest.lastSync) || [];
+            const page = await this.getServerChanges(realm, userid, syncDataRequest.lastSync, {
+                cursor,
+                limit: syncDataRequest.limit,
+                maxBytes: syncDataRequest.maxBytes,
+            });
+            const serverChanges = page.rows || [];
             for (const client of syncDataRequest.changes) {
                 const serverData =
                     serverChanges.filter((server) => server.rowguid == client.rowguid);
@@ -98,6 +110,8 @@ export class SyncRepository {
             logger.debug(`serverChanges to be pulled: ${finalServerChanges.length} skipped ${(serverChanges.length - finalServerChanges.length)}`);
             // Aggiungi a syncDetails le modifiche presenti sul server e da applicare sul client
             syncDataPullResponse.data = finalServerChanges;
+            syncDataPullResponse.hasMore = page.hasMore;
+            syncDataPullResponse.nextCursor = page.nextCursor;
             return syncDataPullResponse;
         }
         catch (ex) {
@@ -229,14 +243,82 @@ export class SyncRepository {
         return true;
     }
 
-    /// Get changes from DB (required clientid, ???)
-    private async getServerChanges(realm: string, userId: string, lastSync: number): Promise<Array<SyncData>> {
+    /// Get changes from DB.
+    ///
+    /// Senza `limit` restituisce tutte le modifiche successive a `lastSync`
+    /// (comportamento storico). Con `limit` restituisce una **pagina**:
+    /// massimo `limit` righe, fermandosi prima se la somma dei `rowData`
+    /// supera `maxBytes`, con cursore sull'`id` di `sync_data` (monotono).
+    ///
+    /// Il cursore è stabile perché si pagina l'insieme "ultima modifica per
+    /// rowguid": un rowguid con `MAX(id) <= cursor` non ha righe successive.
+    private async getServerChanges(
+        realm: string,
+        userId: string,
+        lastSync: number,
+        options: { cursor?: number; limit?: number; maxBytes?: number } = {}
+    ): Promise<{ rows: Array<SyncData>; hasMore: boolean; nextCursor: number }> {
+        const cursor = options.cursor ?? 0;
+        const limit = options.limit && options.limit > 0 ? Math.floor(options.limit) : 0;
+
+        if (!limit) {
+            const sql = `
+                SELECT userid, id,  rowguid, operation, tablename,  clientdate, serverdate, clientid
+                FROM ${Tables.SyncData} WHERE id IN (
+                SELECT MAX(id) FROM ${Tables.SyncData} WHERE userid=$1 AND serverdate > $2  GROUP BY rowguid
+                )`;
+            const rows = await (await this.getDB()).query(sql, [userId, lastSync], { realm });
+            return { rows: rows as Array<SyncData>, hasMore: false, nextCursor: 0 };
+        }
+
+        const maxBytes = options.maxBytes && options.maxBytes > 0 ? options.maxBytes : 0;
+        // Una riga in più del limite: serve a sapere se c'è una pagina dopo
+        // senza una COUNT aggiuntiva.
         const sql = `
-            SELECT userid, id,  rowguid, operation, tablename,  clientdate, serverdate, clientid
-            FROM ${Tables.SyncData} WHERE id IN (
-            SELECT MAX(id) FROM ${Tables.SyncData} WHERE userid=$1 AND serverdate > $2  GROUP BY rowguid
-            )`;
-        return (await this.getDB()).query(sql, [userId, lastSync], { realm });
+            WITH page AS (
+                SELECT id, userid, rowguid, operation, tablename, clientdate, serverdate, clientid
+                FROM ${Tables.SyncData}
+                WHERE id IN (
+                    SELECT MAX(id) FROM ${Tables.SyncData}
+                    WHERE userid = $1 AND serverdate > $2
+                    GROUP BY rowguid
+                )
+                AND id > $3
+                ORDER BY id
+                LIMIT $4
+            )
+            SELECT page.*, COALESCE(octet_length(d.json::text), 0) AS datasize
+            FROM page
+            LEFT JOIN ${Tables.Data} d ON d.rowguid = page.rowguid
+            ORDER BY page.id`;
+
+        const candidates = await (await this.getDB()).query(
+            sql,
+            [userId, lastSync, cursor, limit + 1],
+            { realm }
+        );
+
+        const picked: Array<SyncData & { datasize?: number }> = [];
+        let bytes = 0;
+        for (const row of candidates || []) {
+            if (picked.length >= limit) break;
+            const size = Number((row as { datasize?: string | number }).datasize) || 0;
+            // Almeno una riga per pagina: una singola riga più grande di
+            // `maxBytes` viaggia da sola (non è spezzabile).
+            if (maxBytes > 0 && picked.length > 0 && bytes + size > maxBytes) break;
+            picked.push(row as SyncData & { datasize?: number });
+            bytes += size;
+        }
+
+        const hasMore = picked.length < (candidates || []).length;
+        const nextCursor = picked.length > 0
+            ? Number((picked[picked.length - 1] as { id?: string | number }).id)
+            : cursor;
+
+        for (const row of picked) {
+            delete (row as { datasize?: number }).datasize;
+        }
+        return { rows: picked, hasMore, nextCursor };
     }
 
     /// Return only the json data for the passed rowguid
