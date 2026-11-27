@@ -56,8 +56,15 @@ export function createApp() {
     // Security headers (X-Content-Type-Options, X-Frame-Options, etc.)
     app.use(helmet());
 
-    app.use(express.json({ limit: '10mb' }));
-    app.use(express.urlencoded({ limit: '10mb', extended: true }));
+    // Limite del body JSON/urlencoded.
+    // I blob (copertine, foto autori) viaggiano in base64 dentro /push e
+    // `sync_client` impacchetta 100 righe per richiesta senza guardare la
+    // dimensione: con copertine da ~300 KB un singolo push arriva a ~45 MB.
+    // Configurabile con BODY_LIMIT (default 50mb); Cloudflare Tunnel accetta
+    // fino a 100 MB per richiesta, quindi restare sotto quella soglia.
+    const bodyLimit = process.env.BODY_LIMIT || '50mb';
+    app.use(express.json({ limit: bodyLimit }));
+    app.use(express.urlencoded({ limit: bodyLimit, extended: true }));
     app.use(compression());
     app.use("/", base);
 
@@ -72,10 +79,18 @@ export function createApp() {
     app.use("/", login);
     app.use("/", sync);
 
-    // Global error handler: catches errors from async route handlers
+    // Global error handler: catches errors from async route handlers.
+    // Rispetta `err.status`: il body parser di Express segnala i payload troppo
+    // grandi con status 413 (`entity.too.large`), che va restituito al client
+    // così com'è invece di mascherarlo come 500.
     app.use((err: any, _req: any, res: any, _next: any) => {
-        logger.error(err);
-        res.status(500).json({ error: err.message || 'Internal server error' });
+        const status = err.status || err.statusCode || 500;
+        if (status >= 500) {
+            logger.error(err);
+        } else {
+            logger.warn(`${status} - ${err.message}`);
+        }
+        res.status(status).json({ error: err.message || 'Internal server error' });
     });
 
     return app;

@@ -37,15 +37,29 @@ describe('Spec 0007 — API Layer Hardening', () => {
     expect(res.status).toBe(404);
   });
 
-  test('M5: body limit is reduced to 10MB', async () => {
-    // Sending a payload larger than 10MB should return 413
-    const largePayload = { data: 'x'.repeat(11 * 1024 * 1024) }; // ~11MB
+  test('M5: body limit is configurable via BODY_LIMIT', async () => {
+    // Con un limite basso il body parser risponde 413 prima della route.
+    process.env.BODY_LIMIT = '1mb';
+    try {
+      const limitedApp = createApp();
+      const res = await request(limitedApp)
+        .post('/register/todo_test')
+        .send({ data: 'x'.repeat(2 * 1024 * 1024) }) // ~2MB
+        .set('Content-Type', 'application/json');
+      expect(res.status).toBe(413);
+    } finally {
+      delete process.env.BODY_LIMIT;
+    }
+  });
+
+  test('M5b: il limite di default (50MB) accoglie i push delle librerie grandi', async () => {
+    // Un chunk di 100 righe con copertine da ~300 KB supera i vecchi 10MB:
+    // deve essere il body parser ad accettarlo (poi la route rifiuterà i dati).
     const res = await request(app)
       .post('/register/todo_test')
-      .send(largePayload)
+      .send({ data: 'x'.repeat(11 * 1024 * 1024) }) // ~11MB
       .set('Content-Type', 'application/json');
-    // Express returns 413 for payloads exceeding the limit
-    expect([413, 500]).toContain(res.status);
+    expect(res.status).not.toBe(413);
   });
 });
 

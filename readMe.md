@@ -256,6 +256,7 @@ services:
 | `PORT` | `3000` | HTTP server port |
 | `TEMP_UPLOADS` | `./temp_uploads` | Directory for chunk upload temp files |
 | `RATE_LIMIT_DISABLE` | unset | Set to `1` to bypass rate limiting (for stress testing) |
+| `BODY_LIMIT` | `50mb` | Max JSON body size (`express.json`). Raise it if clients push very large libraries (sync_client chunks 100 rows per request). |
 
 ## Testing
 
