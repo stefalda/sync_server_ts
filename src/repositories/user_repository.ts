@@ -254,13 +254,13 @@ export class UserRepository {
         const db = await this.getDB();
         return await db.query(
             `INSERT INTO ${Tables.UserClient}
-            (clientid, userid, clientdetails, lastsync, syncing)
-            VALUES ($1, $2, $3, $4, $5)
+            (clientid, userid, clientdetails, lastsync, syncing, schemaversion)
+            VALUES ($1, $2, $3, $4, $5, $6)
             ON CONFLICT (clientid)
             DO UPDATE 
-            SET lastsync=$4, syncing=$5;
+            SET lastsync=$4, syncing=$5, schemaversion=COALESCE($6, ${Tables.UserClient}.schemaversion);
             `
-            , [userClient.clientid, userClient.userid, userClient.clientdetails, userClient.lastsync, userClient.syncing],
+            , [userClient.clientid, userClient.userid, userClient.clientdetails, userClient.lastsync, userClient.syncing, userClient.schemaversion ?? null],
             { realm: realm, }
         );
 

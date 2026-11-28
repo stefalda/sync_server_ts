@@ -8,7 +8,11 @@ export interface SyncDataRequest {
     // continuano a funzionare.
     limit?: number,
     maxBytes?: number,
-    cursor?: number
+    cursor?: number,
+    // Versione dello schema DB del client (l'app manda kDBVersion). Serve a
+    // impedire che device con versioni diverse si scambino righe: un client
+    // vecchio azzererebbe le colonne che non conosce.
+    schemaVersion?: number
 }
 
 export interface SyncData {
@@ -29,6 +33,8 @@ export class SyncDataPullResponse {
     // pagina successiva passando `cursor = nextCursor`.
     hasMore = false;
     nextCursor = 0;
+    // Versione di schema più alta tra i client dell'utente (incluso questo).
+    maxSchemaVersion = 0;
 
     constructor(public clientId: string) { }
 }

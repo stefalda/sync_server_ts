@@ -37,7 +37,8 @@ CREATE TABLE public.user_clients (
   userid UUID NOT NULL,
   lastsync INT8 NULL,
   syncing INT8 NULL,
-  clientdetails JSONB NULL
+  clientdetails JSONB NULL,
+  schemaversion INT NULL
 );
 
 CREATE UNIQUE INDEX user_clients_idx on public.user_clients (clientid ASC);

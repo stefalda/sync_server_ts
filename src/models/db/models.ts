@@ -31,6 +31,7 @@ export class UserClient {
     clientdetails?: ClientDetails;
     lastsync?: number;
     syncing?: number | null;
+    schemaversion?: number | null;
 }
 
 export class UserPin {

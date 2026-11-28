@@ -63,6 +63,24 @@ export class SyncRepository {
         const userid: string = userClient.userid!;
         const syncDataPullResponse = new SyncDataPullResponse(clientid);
         try {
+            // Handshake di versione: si memorizza la versione di schema di
+            // questo client e si restituisce la più alta tra i suoi device. Un
+            // client più vecchio riceve un valore maggiore del proprio e si
+            // ferma, invece di azzerare le colonne che non conosce.
+            if (syncDataRequest.schemaVersion != null) {
+                await db.query(
+                    `UPDATE ${Tables.UserClient} SET schemaversion = $1 WHERE clientid = $2`,
+                    [syncDataRequest.schemaVersion, clientid],
+                    { realm }
+                );
+            }
+            const maxSchemaRow = await db.query(
+                `SELECT COALESCE(MAX(schemaversion), 0) AS maxv FROM ${Tables.UserClient} WHERE userid = $1`,
+                [userid],
+                { realm, singleResult: true }
+            );
+            syncDataPullResponse.maxSchemaVersion =
+                Number((maxSchemaRow as { maxv?: number | string } | null)?.maxv ?? 0);
             const page = await this.getServerChanges(realm, userid, syncDataRequest.lastSync, {
                 cursor,
                 limit: syncDataRequest.limit,
