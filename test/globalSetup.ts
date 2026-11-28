@@ -3,6 +3,7 @@ import { Pool } from 'pg';
 const TEST_DB_URL = 'postgresql://postgres:postgress@localhost:5433/sync_server_test';
 
 const DROP_TABLES_SQL = `
+DROP TABLE IF EXISTS public.subscriptions CASCADE;
 DROP TABLE IF EXISTS public.users_pin CASCADE;
 DROP TABLE IF EXISTS public.user_tokens CASCADE;
 DROP TABLE IF EXISTS public.sync_data CASCADE;
@@ -71,6 +72,21 @@ CREATE TABLE public.users_pin (
   pin varchar(10) NOT NULL,
   created int8 NOT NULL,
   CONSTRAINT users_pin_pk PRIMARY KEY (userid)
+);
+
+CREATE TABLE public.subscriptions (
+	userid UUID NOT NULL,
+	platform VARCHAR(16) NOT NULL,
+	productid VARCHAR(64) NOT NULL,
+	plan VARCHAR(16) NOT NULL,
+	status VARCHAR(16) NOT NULL,
+	startsat INT8 NOT NULL,
+	expiresat INT8 NOT NULL,
+	autorenew BOOL NOT NULL DEFAULT true,
+	originaltransactionid VARCHAR(128) NULL,
+	environment VARCHAR(16) NULL,
+	updatedat INT8 NOT NULL,
+	CONSTRAINT subscriptions_pkey PRIMARY KEY (userid)
 );
 `;
 

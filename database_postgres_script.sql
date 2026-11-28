@@ -61,3 +61,18 @@ CREATE TABLE public.users_pin (
 	CONSTRAINT users_pin_pk PRIMARY KEY (userid)
 );
 
+
+CREATE TABLE public.subscriptions (
+	userid UUID NOT NULL,
+	platform VARCHAR(16) NOT NULL,
+	productid VARCHAR(64) NOT NULL,
+	plan VARCHAR(16) NOT NULL,
+	status VARCHAR(16) NOT NULL,
+	startsat INT8 NOT NULL,
+	expiresat INT8 NOT NULL,
+	autorenew BOOL NOT NULL DEFAULT true,
+	originaltransactionid VARCHAR(128) NULL,
+	environment VARCHAR(16) NULL,
+	updatedat INT8 NOT NULL,
+	CONSTRAINT subscriptions_pkey PRIMARY KEY (userid)
+);

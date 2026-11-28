@@ -5,7 +5,25 @@ export class Tables {
     static Data = "data";
     static SyncData = "sync_data";
     static UserPin = "users_pin";
+    static Subscription = "subscriptions";
 
+}
+
+/// Sottoscrizione della sync, una per utente (l'ultima verificata).
+/// Il diritto è legato all'utente, non al device: un acquisto fatto su iOS vale
+/// anche su Android (la verifica della ricevuta resta lato server).
+export class Subscription {
+    userid?: string;
+    platform?: string;      // "ios" | "android"
+    productid?: string;     // id prodotto dello store
+    plan?: string;          // "monthly" | "annual"
+    status?: string;        // "active" | "expired" | "canceled"
+    startsat?: number;
+    expiresat?: number;
+    autorenew?: boolean;
+    originaltransactionid?: string | null;
+    environment?: string;   // "production" | "sandbox"
+    updatedat?: number;
 }
 
 export class UserToken {

@@ -4,6 +4,7 @@ import { useJWT } from './middleware/authorization';
 import base from './routes/base';
 import login from './routes/login';
 import sync from './routes/sync';
+import subscription from './routes/subscription';
 
 const express = require('express');
 const cors = require('cors');
@@ -78,6 +79,7 @@ export function createApp() {
 
     app.use("/", login);
     app.use("/", sync);
+    app.use("/", subscription);
 
     // Global error handler: catches errors from async route handlers.
     // Rispetta `err.status`: il body parser di Express segnala i payload troppo
